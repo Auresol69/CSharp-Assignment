@@ -1,7 +1,8 @@
-﻿import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Image as ImageIcon, Send, X, Smile, BarChart2, MapPin, Loader2 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-import { createPost } from '../../services/api/postsApi';
+import { createPost, getModerationStatus } from '../../services/api/postsApi';
+import type { IPostModerationStatusDto } from '../../types/Post';
 
 const CreatePost = ({ onPostCreated }: { onPostCreated: (post: any) => void }) => {
   const { theme } = useTheme();
@@ -13,6 +14,50 @@ const CreatePost = ({ onPostCreated }: { onPostCreated: (post: any) => void }) =
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [moderationNotice, setModerationNotice] = useState<IPostModerationStatusDto | null>(null);
+  const [statusCheckError, setStatusCheckError] = useState('');
+  const onPostCreatedRef = useRef(onPostCreated);
+
+  useEffect(() => {
+    onPostCreatedRef.current = onPostCreated;
+  }, [onPostCreated]);
+
+  useEffect(() => {
+    if (!moderationNotice || moderationNotice.status === 'Approved' || moderationNotice.status === 'Rejected') {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const pollStatus = async () => {
+      try {
+        const status = await getModerationStatus(moderationNotice.postId);
+        if (cancelled) return;
+
+        setModerationNotice(status);
+        setStatusCheckError('');
+        if (status.status === 'Approved') {
+          onPostCreatedRef.current(status);
+          return;
+        }
+      } catch {
+        if (!cancelled) {
+          setStatusCheckError('Không kiểm tra được trạng thái kiểm duyệt. Hệ thống sẽ thử lại.');
+        }
+      }
+
+      if (!cancelled) {
+        timer = setTimeout(pollStatus, 4000);
+      }
+    };
+
+    timer = setTimeout(pollStatus, 2500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [moderationNotice?.postId, moderationNotice?.status]);
 
   // Lấy thông tin user từ auth đã lưu
   const getAuthUser = () => {
@@ -45,27 +90,21 @@ const CreatePost = ({ onPostCreated }: { onPostCreated: (post: any) => void }) =
     try {
       setIsSubmitting(true);
       setError('');
+      setStatusCheckError('');
+      setModerationNotice(null);
 
       const formData = new FormData();
       formData.append('Content', content);
       if (selectedFile) formData.append('MediaFile', selectedFile);
 
       const response = await createPost(formData);
-      const authUser = getAuthUser();
-
-      onPostCreated({
-        id: response.idPost,
-        user: {
-          id: authUser.id || 'me',
-          name: authUser.tenTaiKhoan || 'Bạn',
-          avatar: authUser.avatarUrl ?? `https://api.dicebear.com/7.x/avataaars/svg?seed=${authUser.id ?? 'me'}`,
-        },
-        content: response.content || content,
-        image: response.media?.[0]?.url,
-        time: 'Vừa xong',
-        likes: 0,
-        comments: 0,
+      setModerationNotice({
+        postId: response.idPost,
+        status: response.moderationStatus ?? 'Pending',
+        category: response.moderationCategory,
+        reason: response.moderationReason,
       });
+      onPostCreated(response);
 
       setContent('');
       setSelectedImage(null);
@@ -117,12 +156,36 @@ const CreatePost = ({ onPostCreated }: { onPostCreated: (post: any) => void }) =
               <button onClick={() => { setSelectedImage(null); setSelectedFile(null); setError(''); }} className="absolute top-2 right-2 p-1.5 bg-black/60 rounded-full text-white hover:bg-black/80">
                 <X size={16} />
               </button>
+              <p className="mt-2 text-xs text-amber-600">
+                MVP hiện chỉ kiểm duyệt văn bản; ảnh đính kèm chưa được AI phân tích.
+              </p>
             </div>
           )}
         </div>
       </div>
 
       {error && <p className="mt-3 text-sm font-bold text-red-500">{error}</p>}
+      {moderationNotice && (
+        <div className={`mt-3 rounded-xl border px-3 py-2 text-sm ${
+          moderationNotice.status === 'Rejected'
+            ? 'border-red-500/30 bg-red-500/10 text-red-600'
+            : moderationNotice.status === 'Approved'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600'
+              : 'border-amber-500/30 bg-amber-500/10 text-amber-700'
+        }`}>
+          <strong>
+            {moderationNotice.status === 'Approved'
+              ? 'Bài viết đã được duyệt.'
+              : moderationNotice.status === 'Rejected'
+                ? 'Bài viết không được duyệt.'
+                : moderationNotice.status === 'NeedsReview'
+                  ? 'Bài viết đang chờ admin xem xét.'
+                  : 'Bài viết đang được kiểm duyệt.'}
+          </strong>
+          {moderationNotice.reason && <p className="mt-1">{moderationNotice.reason}</p>}
+          {statusCheckError && <p className="mt-1">{statusCheckError}</p>}
+        </div>
+      )}
 
       <div className={`overflow-hidden transition-all duration-500 ease-in-out ${isExpanded || selectedImage ? 'max-h-50 opacity-100 mt-3 sm:mt-4' : 'max-h-0 opacity-0'}`}>
         <div className={`pt-3 border-t flex flex-wrap sm:flex-nowrap justify-between items-center gap-2 ${isDark ? 'border-gray-800' : 'border-gray-100'}`}>

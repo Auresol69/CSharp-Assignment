@@ -31,3 +31,4 @@ appsettings.Development.json
 .aider*
 
 .env.benchmark
+interacthub-backend

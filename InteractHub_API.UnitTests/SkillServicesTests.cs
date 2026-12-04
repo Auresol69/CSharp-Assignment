@@ -117,11 +117,12 @@ public class SkillServicesTests
     [Fact]
     public async Task GetTrendingTopicsSkill_ReturnsEmpty_WhenNoTopicsInRedis()
     {
+        using var dbContext = GetInMemoryDbContext();
         _mockDatabase.Setup(d => d.SortedSetRangeByRankAsync(
             It.IsAny<RedisKey>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<Order>(), It.IsAny<CommandFlags>()))
             .ReturnsAsync(Array.Empty<RedisValue>());
 
-        var skill = new GetTrendingTopicsSkill(_mockRedis.Object, _mockTrendingLogger.Object);
+        var skill = new GetTrendingTopicsSkill(_mockRedis.Object, dbContext, _mockTrendingLogger.Object);
 
         var result = await skill.ExecuteAsync("tech", 10);
 
@@ -132,6 +133,7 @@ public class SkillServicesTests
     [Fact]
     public async Task GetTrendingTopicsSkill_ReturnsTopicsWithScores_WhenRedisHasData()
     {
+        using var dbContext = GetInMemoryDbContext();
         var category = "tech";
         var redisKey = $"trending:{category}";
         var items = new RedisValue[] { "#AI", "#DotNet" };
@@ -145,7 +147,7 @@ public class SkillServicesTests
         _mockDatabase.Setup(d => d.SortedSetScoreAsync(It.IsAny<RedisKey>(), new RedisValue("#DotNet"), It.IsAny<CommandFlags>()))
             .ReturnsAsync(80.0);
 
-        var skill = new GetTrendingTopicsSkill(_mockRedis.Object, _mockTrendingLogger.Object);
+        var skill = new GetTrendingTopicsSkill(_mockRedis.Object, dbContext, _mockTrendingLogger.Object);
 
         var result = await skill.ExecuteAsync(category, 10);
 

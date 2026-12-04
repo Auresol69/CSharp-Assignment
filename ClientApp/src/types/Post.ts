@@ -16,12 +16,23 @@ export interface IPostResponseDto {
   content: string;
   createdAt: string; // ISO datetime
   parentPostId?: string | null;
+  moderationStatus: 'Approved' | 'Pending' | 'NeedsReview' | 'Rejected';
+  moderationCategory?: string | null;
+  moderationReason?: string | null;
   taiKhoan?: IUserResponseDto | null;
   media: IPostMediaDto[];
   likesCount: number;
   commentsCount: number;
   repostsCount: number;
   parentPost?: IPostResponseDto | null;
+}
+
+export interface IPostModerationStatusDto {
+  postId: string;
+  status: 'Approved' | 'Pending' | 'NeedsReview' | 'Rejected';
+  category?: string | null;
+  reason?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface ICommentResponseDto {

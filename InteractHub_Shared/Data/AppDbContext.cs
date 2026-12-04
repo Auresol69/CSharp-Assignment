@@ -89,6 +89,20 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole, str
                 .HasColumnType("datetime2")
                 .HasDefaultValueSql("SYSUTCDATETIME()");
 
+      entity.Property(p => p.ModerationStatus)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .HasDefaultValue(PostModerationStatus.Approved);
+
+      entity.Property(p => p.ModerationCategory)
+                .HasMaxLength(100);
+
+      entity.Property(p => p.ModerationReason)
+                .HasMaxLength(500);
+
+      entity.Property(p => p.ModeratedByUserId)
+                .HasMaxLength(450);
+
       // ParentPostId nullable: null = bài gốc, có giá trị = Repost
       entity.Property(p => p.ParentPostId)
                 .HasMaxLength(450);
@@ -116,6 +130,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole, str
 
       entity.HasIndex(p => p.CreatedAt)
                 .HasDatabaseName("IX_Post_CreatedAt");
+
+      entity.HasIndex(p => p.ModerationStatus)
+                .HasDatabaseName("IX_Post_ModerationStatus");
     });
 
     // ══════════════════════════════════════════════════════════════

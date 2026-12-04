@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using InteractHub_Shared.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.SignalR.StackExchangeRedis;
 using InteractHub_Shared.Data.Entities;
+using InteractHub_Worker.Moderation;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -21,7 +23,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(redisConnection));
 
-builder.Services.AddSignalR().AddStackExchangeRedis(redisConnection);
+builder.Services.AddSignalR().AddStackExchangeRedis(options =>
+{
+    options.Configuration = ConfigurationOptions.Parse(redisConnection);
+});
 
 builder.Services.AddLogging();
 builder.Services.AddOptions();
@@ -35,6 +40,14 @@ builder.Services.AddIdentityCore<ApplicationUser>()
     .AddDefaultTokenProviders();
 
 builder.Services.AddHostedService<RedisStreamWorker>();
+builder.Services.AddHostedService<PostModerationStreamWorker>();
+
+builder.Services.AddHttpClient<IQwenModerationClient, QwenModerationClient>(client =>
+{
+    var moderationUrl = builder.Configuration["QwenModeration:BaseUrl"] ?? "http://qwen-moderation:8000/";
+    client.BaseAddress = new Uri(moderationUrl);
+    client.Timeout = TimeSpan.FromSeconds(90);
+});
 
 builder.Services.AddScoped<IPresenceService, PresenceService>();
 

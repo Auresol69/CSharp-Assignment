@@ -6,6 +6,9 @@ public class PostResponseDto
     public string? Content { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? ParentPostId { get; set; }
+    public string ModerationStatus { get; set; } = "Approved";
+    public string? ModerationCategory { get; set; }
+    public string? ModerationReason { get; set; }
 
     // ThÃ´ng tin ngÆ°á»i Ä‘Äƒng bÃ i
     public UserResponseDto? TaiKhoan { get; set; }

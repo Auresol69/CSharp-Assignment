@@ -69,6 +69,34 @@ services:
           cpus: "1.0"
           memory: 512M
 
+  qwen-moderation:
+    build:
+      context: ../moderation-service
+      dockerfile: Dockerfile
+    environment:
+      QWEN_MODEL_ID: ${QWEN_MODEL_ID:-Qwen/Qwen3Guard-Gen-0.6B}
+      HF_HOME: /models/cache
+    volumes:
+      - qwen_model_cache:/models/cache
+    expose:
+      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - interacthub_net
+    restart: unless-stopped
+    mem_limit: 6g
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10m
+
   worker:
     build:
       context: ..
@@ -80,6 +108,8 @@ services:
       redis:
         condition: service_started
       neo4j:
+        condition: service_healthy
+      qwen-moderation:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
@@ -94,6 +124,12 @@ services:
       RedisStreams__Notifications__ConsumerName: worker-container
       RedisStreams__Notifications__BatchSize: 20
       RedisStreams__Notifications__IdleDelayMs: 1500
+      RedisStreams__Moderation__StreamKey: interacthub:posts:moderation:stream
+      RedisStreams__Moderation__GroupName: interacthub-post-moderation-workers
+      RedisStreams__Moderation__ConsumerName: interacthub-post-moderation-worker
+      RedisStreams__Moderation__BatchSize: 10
+      RedisStreams__Moderation__IdleDelayMs: 1000
+      QwenModeration__BaseUrl: http://qwen-moderation:8000/
 
       Neo4j__Uri: bolt://neo4j:7687
       Neo4j__User: neo4j
@@ -165,3 +201,4 @@ volumes:
   redis_data:
   neo4j_data:
   neo4j_logs:
+  qwen_model_cache:

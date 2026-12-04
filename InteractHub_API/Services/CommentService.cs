@@ -22,6 +22,10 @@ public class CommentService : ICommentService
 
         var post = await _dbContext.Posts.FindAsync(postId)
             ?? throw new KeyNotFoundException($"Không tìm thấy post '{postId}'.");
+        if (post.ModerationStatus != PostModerationStatus.Approved)
+        {
+            throw new KeyNotFoundException($"Không tìm thấy post '{postId}'.");
+        }
 
         var comment = new Comment
         {
@@ -41,6 +45,13 @@ public class CommentService : ICommentService
         if (string.IsNullOrWhiteSpace(userId))
         {
             throw new UnauthorizedAccessException("Không xác định được người dùng hiện tại.");
+        }
+
+        var postIsApproved = await _dbContext.Posts.AnyAsync(
+            post => post.IdPost == postId && post.ModerationStatus == PostModerationStatus.Approved);
+        if (!postIsApproved)
+        {
+            throw new KeyNotFoundException($"Không tìm thấy post '{postId}'.");
         }
 
         var parent = await _dbContext.Comments
@@ -79,7 +90,8 @@ public class CommentService : ICommentService
             throw new ArgumentException("PostId không hợp lệ.", nameof(postId));
         }
 
-        var postExists = await _dbContext.Posts.AnyAsync(p => p.IdPost == postId);
+        var postExists = await _dbContext.Posts.AnyAsync(
+            p => p.IdPost == postId && p.ModerationStatus == PostModerationStatus.Approved);
         if (!postExists)
         {
             throw new KeyNotFoundException($"Không tìm thấy post '{postId}'.");

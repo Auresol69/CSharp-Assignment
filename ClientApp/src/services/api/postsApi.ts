@@ -1,5 +1,5 @@
 import api from './index';
-import type { IPostResponseDto } from '../../types/Post';
+import type { IPostModerationStatusDto, IPostResponseDto } from '../../types/Post';
 import type { IPost } from '../../types/Post';
 
 function mapPostDtoToIPost(dto: IPostResponseDto): IPost {
@@ -42,6 +42,11 @@ export async function createPost(formData: FormData) {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return res.data as IPostResponseDto;
+}
+
+export async function getModerationStatus(postId: string) {
+  const res = await api.get<IPostModerationStatusDto>(`/post/${postId}/moderation-status`);
+  return res.data;
 }
 
 export async function deletePost(postId: string) {

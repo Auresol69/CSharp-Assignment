@@ -200,7 +200,7 @@ CSharp-Assignment/
 | Notifications | Async notification pipeline via Redis Stream + Worker |
 | Presence | Online/offline user tracking via Redis |
 | Profile | View/update profile, upload avatar (Cloudinary), change password |
-| Moderation | Report posts, admin moderation panel, trending hashtags |
+| Moderation | Qwen3Guard text moderation, admin review queue, user reports, trending hashtags |
 | Skills/Agents | LLM-powered post optimization, performance analytics, trending topics |
 | Graph | Neo4j-powered advanced social graph queries (`AdvancedGraphService`) |
 
@@ -235,6 +235,7 @@ All endpoints require `Authorization: Bearer <token>` unless stated otherwise.
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/Post/feed?lastTimestamp={isoDateTime}&limit=10` | Cursor-based paginated feed |
+| `GET` | `/api/Post/{postId}/moderation-status` | Get the current user's post moderation status |
 
 ### Friends
 
@@ -277,8 +278,11 @@ All endpoints require `Authorization: Bearer <token>` unless stated otherwise.
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/AdminModeration/reports` | List reported posts (Admin only) |
-| `POST` | `/api/AdminModeration/reports/{reportId}/resolve` | Resolve a report (Admin only) |
+| `GET` | `/api/admin/moderation/queue` | List posts waiting for admin moderation review |
+| `POST` | `/api/admin/moderation/posts/{postId}/decision` | Approve or reject a post awaiting review |
+| `GET` | `/api/admin/moderation/reported-posts` | List reported posts (Admin only) |
+| `GET` | `/api/admin/moderation/posts/{postId}/reports` | List reports for a post (Admin only) |
+| `DELETE` | `/api/admin/moderation/posts/{postId}/reports` | Clear reports for a post (Admin only) |
 
 ### Skills (AI Agents)
 
@@ -336,6 +340,7 @@ cp InteractHub_API/.env.example InteractHub_API/.env
 | `LLM__OpenAI__ApiKey` | LLM API key (OpenAI-compatible) |
 | `LLM__OpenAI__Model` | LLM model name (default: `gemini-2.0-flash`) |
 | `LLM__OpenAI__BaseUrl` | LLM base URL (default: Google Generative Language API) |
+| `QWEN_MODEL_ID` | Self-hosted moderation model (default: `Qwen/Qwen3Guard-Gen-0.6B`) |
 | `VITE_API_URL` | Frontend API base URL |
 | `VITE_SIGNALR_URL` | Frontend SignalR hub URL |
 
@@ -343,7 +348,9 @@ cp InteractHub_API/.env.example InteractHub_API/.env
 
 ## Running with Docker
 
-All services (API, Worker, SQL Server, Redis, Neo4j, Nginx) are orchestrated by Docker Compose.
+All services (API, Worker, Qwen moderation, SQL Server, Redis, Neo4j, Nginx) are orchestrated by Docker Compose. The first start downloads the Qwen model into a persistent Docker volume and can take several minutes.
+
+The moderation MVP evaluates post text only. Image attachments are not analyzed automatically; image-only posts are sent to the admin review queue.
 
 ```bash
 # 1. Set up environment
@@ -373,6 +380,7 @@ docker compose down
 | Redis | `6379` |
 | Neo4j Browser | `7474` |
 | Neo4j Bolt | `7687` |
+| Qwen moderation health/API (localhost only) | `8000` |
 
 API replicas do **not** expose ports directly — all traffic is routed through Nginx.
 
@@ -392,9 +400,9 @@ API replicas do **not** expose ports directly — all traffic is routed through 
 ### Backend
 
 ```bash
-# 1. Start infrastructure services only
+# 1. Start infrastructure and the Qwen moderation service
 cd InteractHub_API
-docker compose up sqlserver redis neo4j -d
+docker compose up sqlserver redis neo4j qwen-moderation -d
 
 # 2. Set environment
 cp .env.example .env
@@ -406,6 +414,8 @@ dotnet run --project InteractHub_API/InteractHub_API.csproj
 # 4. Run Worker (separate terminal)
 dotnet run --project InteractHub_Worker/InteractHub_Worker.csproj
 ```
+
+The Worker calls the moderation service at `http://localhost:8000/` during local development. The model runs on CPU by default to support GPUs with limited VRAM.
 
 The API runs on `http://localhost:5153` by default (or `http://localhost:8080` inside Docker).
 

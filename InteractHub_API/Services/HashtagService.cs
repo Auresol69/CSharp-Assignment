@@ -148,7 +148,9 @@ public class HashtagService : IHashtagService
             .Include(p => p.Comments)
             .Include(p => p.Reposts)
             .Include(p => p.PostHashtags)
-            .Where(p => p.CreatedAt < cursor && p.PostHashtags.Any(ph => ph.IdHashtag == hashtag.IdHashtag));
+            .Where(p => p.CreatedAt < cursor
+                && p.ModerationStatus == PostModerationStatus.Approved
+                && p.PostHashtags.Any(ph => ph.IdHashtag == hashtag.IdHashtag));
 
         if (blacklistedPostIds.Length > 0)
         {

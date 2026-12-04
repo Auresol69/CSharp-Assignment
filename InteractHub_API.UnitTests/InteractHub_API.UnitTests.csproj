@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\InteractHub_API\InteractHub_API.csproj" />
+    <ProjectReference Include="..\InteractHub_Worker\InteractHub_Worker.csproj" />
   </ItemGroup>
 
 </Project>

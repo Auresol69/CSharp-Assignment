@@ -36,7 +36,8 @@ public class PostRepository : IPostRepository
                 .ThenInclude(parent => parent.PostMedias)
             .Include(p => p.ParentPost)
                 .ThenInclude(parent => parent.TaiKhoan)
-            .Where(p => p.CreatedAt < cursor);
+            .Where(p => p.CreatedAt < cursor
+                && p.ModerationStatus == PostModerationStatus.Approved);
 
         if (blacklistedPostIds.Length > 0)
         {

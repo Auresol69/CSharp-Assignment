@@ -28,6 +28,13 @@ public class InteractionService : IInteractionService
 
     public async Task<InteractionResponseDto> CommentAsync(CommentRequest request)
     {
+        var postIsApproved = await _context.Posts.AnyAsync(
+            post => post.IdPost == request.IdPost && post.ModerationStatus == PostModerationStatus.Approved);
+        if (!postIsApproved)
+        {
+            return new InteractionResponseDto { isSuccess = false, Message = "Post is unavailable." };
+        }
+
         var newComment = new Comment
         {
             IdComment = Guid.NewGuid().ToString(),
@@ -71,6 +78,13 @@ public class InteractionService : IInteractionService
 
     public async Task<InteractionResponseDto> LikeAsync(LikeRequest request)
     {
+        var postIsApproved = await _context.Posts.AnyAsync(
+            post => post.IdPost == request.IdPost && post.ModerationStatus == PostModerationStatus.Approved);
+        if (!postIsApproved)
+        {
+            return new InteractionResponseDto { isSuccess = false, Message = "Post is unavailable." };
+        }
+
         var newLike = new Like
         {
             IdTaiKhoan = request.IdTaiKhoan,

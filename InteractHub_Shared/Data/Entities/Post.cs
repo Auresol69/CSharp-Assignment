@@ -32,6 +32,18 @@ public class Post
     /// </summary>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    public PostModerationStatus ModerationStatus { get; set; } = PostModerationStatus.Approved;
+
+    public string? ModerationCategory { get; set; }
+
+    public string? ModerationReason { get; set; }
+
+    public DateTime? ModeratedAt { get; set; }
+
+    public string? ModeratedByUserId { get; set; }
+
+    public int ModerationAttempts { get; set; }
+
     // ──────────────── Navigation Properties ────────────────
 
     /// <summary>Tác giả bài viết</summary>

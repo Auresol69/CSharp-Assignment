@@ -1,4 +1,6 @@
 using InteractHub_API.Services;
+using InteractHub_Shared.DTOs.Moderation;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,12 +13,56 @@ namespace InteractHub_API.Controllers;
 public class AdminModerationController : ControllerBase
 {
     private readonly IReportService _reportService;
+    private readonly IPostModerationAdminService _postModerationAdminService;
     private readonly ILogger<AdminModerationController> _logger;
 
-    public AdminModerationController(IReportService reportService, ILogger<AdminModerationController> logger)
+    public AdminModerationController(
+        IReportService reportService,
+        IPostModerationAdminService postModerationAdminService,
+        ILogger<AdminModerationController> logger)
     {
         _reportService = reportService;
+        _postModerationAdminService = postModerationAdminService;
         _logger = logger;
+    }
+
+    [HttpGet("queue")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetModerationQueue()
+    {
+        return Ok(await _postModerationAdminService.GetQueueAsync());
+    }
+
+    [HttpPost("posts/{postId}/decision")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResolveModeration(
+        string postId,
+        [FromBody] ResolvePostModerationRequestDto request)
+    {
+        var adminUserId = User.FindFirstValue("uid") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        try
+        {
+            await _postModerationAdminService.ResolveAsync(postId, adminUserId ?? string.Empty, request);
+            return NoContent();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpGet("reported-posts")]

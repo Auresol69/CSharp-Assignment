@@ -32,7 +32,11 @@ public class PostController : ControllerBase
     {
         try
         {
-            var post = await _postService.GetPostByIdAsync(postId);
+            var userId = User.FindFirstValue("uid") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var post = await _postService.GetPostByIdAsync(
+                postId,
+                userId ?? string.Empty,
+                User.IsInRole("Admin"));
             return Ok(MapPostDetail(post));
         }
         catch (KeyNotFoundException ex)
@@ -43,7 +47,7 @@ public class PostController : ControllerBase
 
     [HttpPost]
     [Consumes("multipart/form-data")]
-    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Create([FromForm] CreatePostRequestDto request)
@@ -55,7 +59,7 @@ public class PostController : ControllerBase
 
             var postDto = MapPostToResponse(post);
 
-            return Created($"/api/posts/{post.IdPost}", postDto);
+            return Accepted($"/api/Post/{post.IdPost}/moderation-status", postDto);
         }
         catch (InvalidOperationException ex)
         {
@@ -65,6 +69,24 @@ public class PostController : ControllerBase
         catch (UnauthorizedAccessException ex)
         {
             return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    [HttpGet("{postId}/moderation-status")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetModerationStatus(string postId)
+    {
+        var userId = User.FindFirstValue("uid") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        try
+        {
+            var status = await _postService.GetModerationStatusAsync(postId, userId ?? string.Empty);
+            return Ok(status);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
     }
 
@@ -165,6 +187,9 @@ public class PostController : ControllerBase
             Content = post.Content,
             CreatedAt = post.CreatedAt,
             ParentPostId = post.ParentPostId,
+            ModerationStatus = post.ModerationStatus.ToString(),
+            ModerationCategory = post.ModerationCategory,
+            ModerationReason = post.ModerationReason,
             TaiKhoan = post.TaiKhoan != null ? new UserResponseDto
             {
                 Id = post.TaiKhoan.Id,
@@ -192,6 +217,9 @@ public class PostController : ControllerBase
             Content = post.Content,
             CreatedAt = post.CreatedAt,
             ParentPostId = post.ParentPostId,
+            ModerationStatus = post.ModerationStatus.ToString(),
+            ModerationCategory = post.ModerationCategory,
+            ModerationReason = post.ModerationReason,
             TaiKhoan = post.TaiKhoan != null ? new UserResponseDto
             {
                 Id = post.TaiKhoan.Id,

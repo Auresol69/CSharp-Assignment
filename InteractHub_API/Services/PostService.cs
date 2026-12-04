@@ -1,6 +1,7 @@
 using InteractHub_Shared.Data;
 using InteractHub_Shared.Data.Entities;
 using InteractHub_Shared.DTOs.Posts;
+using InteractHub_Shared.DTOs.Moderation;
 using InteractHub_API.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,7 @@ public sealed class PostService : IPostService
     private readonly InteractHub_API.Data.Repositories.IPostRepository _postRepository;
     private readonly IHashtagService _hashtagService;
     private readonly IAdvancedGraphService _graphService;
+    private readonly IPostModerationQueue _moderationQueue;
     private readonly ILogger<PostService> _logger;
 
     public PostService(
@@ -24,6 +26,7 @@ public sealed class PostService : IPostService
         InteractHub_API.Data.Repositories.IPostRepository postRepository,
         IHashtagService hashtagService,
         IAdvancedGraphService graphService,
+        IPostModerationQueue moderationQueue,
         ILogger<PostService> logger)
     {
         _dbContext = dbContext;
@@ -31,6 +34,7 @@ public sealed class PostService : IPostService
         _postRepository = postRepository;
         _hashtagService = hashtagService;
         _graphService = graphService;
+        _moderationQueue = moderationQueue;
         _logger = logger;
     }
 
@@ -44,7 +48,8 @@ public sealed class PostService : IPostService
         var post = new Post
         {
             IdTaiKhoan = userId,
-            Content = request.Content?.Trim()
+            Content = request.Content?.Trim(),
+            ModerationStatus = PostModerationStatus.Pending
         };
 
         if (request.MediaFile is not null)
@@ -59,6 +64,20 @@ public sealed class PostService : IPostService
 
         _dbContext.Posts.Add(post);
         await _dbContext.SaveChangesAsync();
+
+        try
+        {
+            await _moderationQueue.EnqueueAsync(post.IdPost);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Không thể đưa post {PostId} vào hàng đợi kiểm duyệt.", post.IdPost);
+            post.ModerationStatus = PostModerationStatus.NeedsReview;
+            post.ModerationCategory = "service_unavailable";
+            post.ModerationReason = "Không thể tự động kiểm duyệt; bài viết đang chờ admin xem xét.";
+            post.ModeratedAt = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync();
+        }
 
         // Extract and link hashtags
         var hashtags = new List<string>();
@@ -98,7 +117,7 @@ public sealed class PostService : IPostService
         return createdPost;
     }
 
-    public async Task<Post> GetPostByIdAsync(string postId)
+    public async Task<Post> GetPostByIdAsync(string postId, string requesterId, bool isAdmin)
     {
         if (string.IsNullOrWhiteSpace(postId))
         {
@@ -116,8 +135,29 @@ public sealed class PostService : IPostService
             .Include(p => p.Comments)
                 .ThenInclude(c => c.Replies)
                     .ThenInclude(r => r.TaiKhoan)
-            .FirstOrDefaultAsync(p => p.IdPost == postId)
+            .FirstOrDefaultAsync(p =>
+                p.IdPost == postId
+                && (p.ModerationStatus == PostModerationStatus.Approved
+                    || p.IdTaiKhoan == requesterId
+                    || isAdmin))
             ?? throw new KeyNotFoundException($"Không tìm thấy post '{postId}'.");
+    }
+
+    public async Task<PostModerationStatusDto> GetModerationStatusAsync(string postId, string userId)
+    {
+        var post = await _dbContext.Posts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.IdPost == postId && p.IdTaiKhoan == userId)
+            ?? throw new KeyNotFoundException($"Không tìm thấy post '{postId}'.");
+
+        return new PostModerationStatusDto
+        {
+            PostId = post.IdPost,
+            Status = post.ModerationStatus.ToString(),
+            Category = post.ModerationCategory,
+            Reason = post.ModerationReason,
+            UpdatedAt = post.ModeratedAt
+        };
     }
 
     public async Task DeletePostAsync(string postId)
@@ -149,7 +189,9 @@ public sealed class PostService : IPostService
 
         var parent = await _dbContext.Posts
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.IdPost == parentPostId)
+            .FirstOrDefaultAsync(p =>
+                p.IdPost == parentPostId
+                && p.ModerationStatus == PostModerationStatus.Approved)
             ?? throw new KeyNotFoundException($"Không tìm thấy post '{parentPostId}'.");
 
         if (parent.ParentPostId is not null)

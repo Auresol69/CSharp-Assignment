@@ -358,6 +358,31 @@ namespace InteractHub_Shared.Migrations
                     b.Property<string>("IdTaiKhoan")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<DateTime?>("ModeratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ModeratedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("ModerationAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ModerationCategory")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ModerationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ModerationStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("Approved");
+
                     b.Property<string>("ParentPostId")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -369,6 +394,9 @@ namespace InteractHub_Shared.Migrations
 
                     b.HasIndex("IdTaiKhoan")
                         .HasDatabaseName("IX_Post_IdTaiKhoan");
+
+                    b.HasIndex("ModerationStatus")
+                        .HasDatabaseName("IX_Post_ModerationStatus");
 
                     b.HasIndex("ParentPostId")
                         .HasDatabaseName("IX_Post_ParentPostId");

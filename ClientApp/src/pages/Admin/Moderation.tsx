@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Ban, Loader2, ShieldAlert, Undo2, Users } from "lucide-react";
-import { getReportedPosts, getReportsByPost, removeFromBlacklist } from "../../services/api/moderationApi";
-import type { IPostReportDetail, IReportedPostSummary } from "../../types/Moderation";
+import { AlertTriangle, Ban, Check, Loader2, ShieldAlert, Undo2, Users, XCircle } from "lucide-react";
+import {
+  getPostModerationQueue,
+  getReportedPosts,
+  getReportsByPost,
+  removeFromBlacklist,
+  resolvePostModeration,
+} from "../../services/api/moderationApi";
+import type { IPostModerationQueueItem, IPostReportDetail, IReportedPostSummary } from "../../types/Moderation";
 import { useTheme } from "../../context/ThemeContext";
 
 const Moderation = () => {
@@ -15,6 +21,10 @@ const Moderation = () => {
   const [loadingReports, setLoadingReports] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moderationQueue, setModerationQueue] = useState<IPostModerationQueueItem[]>([]);
+  const [queueLoading, setQueueLoading] = useState(true);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [queueActionPostId, setQueueActionPostId] = useState<string | null>(null);
 
   useEffect(() => {
     const loadSummaries = async () => {
@@ -31,6 +41,21 @@ const Moderation = () => {
     };
 
     void loadSummaries();
+  }, []);
+
+  useEffect(() => {
+    const loadQueue = async () => {
+      try {
+        setQueueError(null);
+        setModerationQueue(await getPostModerationQueue());
+      } catch {
+        setQueueError("Không tải được hàng chờ kiểm duyệt AI.");
+      } finally {
+        setQueueLoading(false);
+      }
+    };
+
+    void loadQueue();
   }, []);
 
   useEffect(() => {
@@ -76,6 +101,19 @@ const Moderation = () => {
     }
   };
 
+  const handleModerationDecision = async (postId: string, decision: "Approved" | "Rejected") => {
+    try {
+      setQueueActionPostId(postId);
+      setQueueError(null);
+      await resolvePostModeration(postId, decision);
+      setModerationQueue((current) => current.filter((item) => item.postId !== postId));
+    } catch {
+      setQueueError("Không thể cập nhật quyết định kiểm duyệt.");
+    } finally {
+      setQueueActionPostId(null);
+    }
+  };
+
   return (
     <div className={`min-h-screen rounded-3xl border overflow-hidden shadow-2xl ${isDark ? "bg-gray-950 border-gray-800" : "bg-white border-slate-200"}`}>
       <div className={`px-6 py-6 border-b ${isDark ? "bg-gray-900/80 border-gray-800" : "bg-slate-50 border-slate-200"}`}>
@@ -102,6 +140,78 @@ const Moderation = () => {
           </div>
         </div>
       </div>
+
+      <section className={`px-6 py-5 border-b ${isDark ? "border-gray-800 bg-gray-950" : "border-slate-200 bg-white"}`}>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-xl font-bold">Hàng chờ kiểm duyệt AI</h2>
+            <p className={`mt-1 text-sm ${isDark ? "text-gray-400" : "text-slate-600"}`}>
+              Bài cần admin xem xét trước khi xuất hiện công khai.
+            </p>
+          </div>
+          <span className="rounded-full bg-amber-500/10 px-3 py-1 text-sm font-semibold text-amber-600">
+            {moderationQueue.length} bài
+          </span>
+        </div>
+
+        {queueError && <p className="mt-3 text-sm text-red-500">{queueError}</p>}
+        {queueLoading ? (
+          <div className="flex items-center gap-2 py-6 text-sm opacity-70">
+            <Loader2 className="h-4 w-4 animate-spin" /> Đang tải hàng chờ...
+          </div>
+        ) : moderationQueue.length === 0 ? (
+          <p className="py-6 text-center text-sm opacity-70">Không có bài viết nào cần admin xem xét.</p>
+        ) : (
+          <div className="mt-4 grid gap-3">
+            {moderationQueue.map((item) => (
+              <article
+                key={item.postId}
+                className={`rounded-2xl border p-4 ${isDark ? "border-gray-800 bg-gray-900" : "border-slate-200 bg-slate-50"}`}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong>{item.authorName ?? "Unknown author"}</strong>
+                      <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-600">
+                        {item.status}
+                      </span>
+                      {item.category && (
+                        <span className="text-xs opacity-70">Nhóm: {item.category}</span>
+                      )}
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm">{item.content || "Không có văn bản"}</p>
+                    {item.reason && <p className="mt-2 text-sm text-amber-600">{item.reason}</p>}
+                    <p className="mt-2 text-xs opacity-50">
+                      {new Date(item.createdAt).toLocaleString()} · Lần thử: {item.moderationAttempts}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      disabled={queueActionPostId === item.postId}
+                      onClick={() => void handleModerationDecision(item.postId, "Approved")}
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      <Check className="h-4 w-4" /> Duyệt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={queueActionPostId === item.postId}
+                      onClick={() => void handleModerationDecision(item.postId, "Rejected")}
+                      className="inline-flex items-center gap-1 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {queueActionPostId === item.postId
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <XCircle className="h-4 w-4" />}
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="grid xl:grid-cols-[360px_1fr] gap-0 min-h-[calc(100vh-11rem)]">
         <aside className={`border-r ${isDark ? "border-gray-800 bg-gray-950" : "border-slate-200 bg-slate-50"}`}>

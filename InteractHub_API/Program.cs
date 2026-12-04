@@ -173,6 +173,8 @@ builder.Services.AddStackExchangeRedisCache(options =>
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IMediaService, CloudinaryService>();
 builder.Services.AddScoped<IPostService, PostService>();
+builder.Services.AddScoped<IPostModerationQueue, RedisPostModerationQueue>();
+builder.Services.AddScoped<IPostModerationAdminService, PostModerationAdminService>();
 builder.Services.AddScoped<IStoryService, StoryService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IPresenceService, PresenceService>();
