@@ -26,10 +26,12 @@ public class RateLimitingMiddleware
         // Tăng giá trị key lên 1
         var currentRequest = await db.StringIncrementAsync(key);
 
-        // Set TTL only when key is created first time
+        // Set TTL only when key is created first time.
+        // Key represents a full minute window (yyyyMMddHHmm), so TTL must cover the whole minute,
+        // otherwise the counter resets mid-minute and the rate limit is effectively bypassed.
         if (currentRequest == 1)
         {
-            await db.KeyExpireAsync(key, TimeSpan.FromSeconds(5));
+            await db.KeyExpireAsync(key, TimeSpan.FromSeconds(70));
         }
 
         // Check threshold every request
