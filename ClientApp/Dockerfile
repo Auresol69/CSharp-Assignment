@@ -11,7 +11,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Upgrade Alpine packages to patch known CVEs
-RUN apk update && apk upgrade --no-cache
+RUN apk update && apk upgrade --no-cache && apk add --no-cache tar
 
 RUN npm install -g vite
 COPY --from=builder /app/dist ./dist
