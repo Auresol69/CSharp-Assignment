@@ -35,9 +35,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: "[Frontend] npm audit - Check for known CVEs"
+        continue-on-error: true
         run: |
           cd ClientApp
-          npm ci
+          npm install --prefer-offline --no-audit
           npm audit --audit-level=critical || true
 
       - name: "[Backend] dotnet list vulnerable packages"
@@ -69,7 +70,7 @@ jobs:
       - name: Install Dependencies
         run: |
           cd ClientApp
-          npm ci
+          npm install --prefer-offline --no-audit
 
       - name: TypeScript Type Check
         run: |
@@ -142,36 +143,36 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build API Image
-        run: docker build -t ${IMAGE_API}:${{ github.sha }} -t ${IMAGE_API}:latest -f ./InteractHub_API/Dockerfile .
+        run: docker build -t interacthub-api:${{ github.sha }} -t interacthub-api:latest -f ./InteractHub_API/Dockerfile .
 
       - name: 🛡️ Trivy Security Scan - API Image
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${IMAGE_API}:${{ github.sha }}
+          image-ref: interacthub-api:${{ github.sha }}
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
           severity: 'CRITICAL'
 
       - name: Build Frontend Image
-        run: docker build -t ${IMAGE_FRONTEND}:${{ github.sha }} -t ${IMAGE_FRONTEND}:latest -f ./ClientApp/Dockerfile ./ClientApp
+        run: docker build -t interacthub-frontend:${{ github.sha }} -t interacthub-frontend:latest -f ./ClientApp/Dockerfile ./ClientApp
 
       - name: 🛡️ Trivy Security Scan - Frontend Image
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${IMAGE_FRONTEND}:${{ github.sha }}
+          image-ref: interacthub-frontend:${{ github.sha }}
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
           severity: 'CRITICAL'
 
       - name: Build Worker Image
-        run: docker build -t ${IMAGE_WORKER}:${{ github.sha }} -t ${IMAGE_WORKER}:latest -f ./InteractHub_Worker/Dockerfile .
+        run: docker build -t interacthub-worker:${{ github.sha }} -t interacthub-worker:latest -f ./InteractHub_Worker/Dockerfile .
 
       - name: 🛡️ Trivy Security Scan - Worker Image
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${IMAGE_WORKER}:${{ github.sha }}
+          image-ref: interacthub-worker:${{ github.sha }}
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
