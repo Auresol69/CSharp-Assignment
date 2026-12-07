@@ -16,9 +16,10 @@ RUN apk update && apk upgrade --no-cache && apk add --no-cache tar
 RUN npm install -g vite
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package*.json ./
-RUN npm ci --only=production
+RUN npm ci --only=production \
+    && rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 EXPOSE 5173
 
 # Serve static files
-CMD ["npx", "vite", "preview", "--host", "0.0.0.0", "--port", "5173"]
+CMD ["vite", "preview", "--host", "0.0.0.0", "--port", "5173"]
