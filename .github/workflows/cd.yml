@@ -45,6 +45,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Write .env from secret
+        run: |
+          echo "${API_ENV_FILE}" > InteractHub_API/.env
+
       - name: Ensure .env exists
         run: |
           if [ ! -f InteractHub_API/.env ]; then
