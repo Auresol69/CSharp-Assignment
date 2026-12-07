@@ -12,7 +12,7 @@ env:
   IMAGE_API: interacthub-api
   IMAGE_FRONTEND: interacthub-frontend
   IMAGE_WORKER: interacthub-worker
-  COMPOSE_FILE: InteractHub_API/docker-compose.yml
+  COMPOSE_FILE: docker-compose.yml
   HEALTH_PORT: 5153
 
 jobs:
