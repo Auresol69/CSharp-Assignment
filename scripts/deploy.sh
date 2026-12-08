@@ -34,18 +34,24 @@ sleep 5
 # Step 5: Parse the generated URL from docker logs with retry
 echo "Step 5: Parsing tunnel URL from logs (with retry)..."
 TUNNEL_URL=""
-for i in $(seq 1 15); do
+for i in $(seq 1 30); do
   TUNNEL_URL=$(docker logs interacthub-tunnel 2>&1 | grep -oE 'https?://[a-z0-9-]+\.trycloudflare\.com' | tail -1)
   if [ -n "$TUNNEL_URL" ]; then
     echo "✅ Tunnel URL detected: $TUNNEL_URL"
     break
   fi
-  echo "Attempt ${i}/15: URL not yet visible in logs. Waiting 2s..."
+  # Debug: show last few log lines on attempt 10, 20
+  if [ $i -eq 10 ] || [ $i -eq 20 ]; then
+    echo "--- Debug logs (attempt $i) ---"
+    docker logs interacthub-tunnel 2>&1 | tail -5
+    echo "--- End debug ---"
+  fi
+  echo "Attempt ${i}/30: URL not yet visible in logs. Waiting 2s..."
   sleep 2
 done
 
 if [ -z "$TUNNEL_URL" ]; then
-  echo "❌ Failed to detect Cloudflare Tunnel URL after 30s"
+  echo "❌ Failed to detect Cloudflare Tunnel URL after 60s"
   docker logs interacthub-tunnel
   exit 1
 fi
