@@ -24,6 +24,7 @@ services:
     build:
       context: ../ClientApp
       dockerfile: Dockerfile
+    image: interacthub-frontend:${IMAGE_TAG:-latest}
     # Không expose port ra host — traffic đi qua Nginx
     expose:
       - "5173"
