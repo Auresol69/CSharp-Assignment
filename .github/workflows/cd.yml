@@ -4,9 +4,9 @@ on:
   workflow_run:
     workflows: ["CI - Build, Test & Security"]
     types: [completed]
-    branches: [ main ]
+    branches: [main]
   push:
-    tags: [ 'v*.*.*' ]
+    tags: ["v*.*.*"]
 
 env:
   IMAGE_API: interacthub-api
@@ -58,10 +58,12 @@ jobs:
 
       - name: Install cloudflared
         run: |
-          # Install cloudflared binary from GitHub CLI release
-          CLF_VER=$(curl -s https://api.github.com/repos/cloudflare/cloudflared/releases/latest | grep -oP '"tag_name": "\K(.*)(?=")' || echo "v1.33.0")
-          curl -L "https://github.com/cloudflare/cloudflared/releases/download/${CLF_VER}/cloudflared-linux-amd64" -o /usr/local/bin/cloudflared
-          chmod +x /usr/local/bin/cloudflared
+          if ! command -v cloudflared &> /dev/null; then
+            mkdir -p ~/.local/bin
+            curl -L --output ~/.local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            chmod +x ~/.local/bin/cloudflared
+            echo "$HOME/.local/bin" >> $GITHUB_PATH
+          fi
 
       - name: Pull/Build and Start Stack
         run: |
@@ -115,4 +117,3 @@ jobs:
           done
           echo "❌ Cloudflare Tunnel health check FAILED after 12 attempts!"
           exit 1
-
