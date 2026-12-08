@@ -63,7 +63,7 @@ jobs:
       - name: Pull Build and Start Stack
         run: |
           cd ${GITHUB_WORKSPACE}/InteractHub_API
-          IMAGE_TAG=${{ needs.check-ci-status.outputs.image_tag }} docker compose up -d --build api worker
+          IMAGE_TAG=${{ needs.check-ci-status.outputs.image_tag }} docker compose up -d --build --force-recreate
       - name: Wait for services ready
         run: |
           for i in $(seq 1 20); do
