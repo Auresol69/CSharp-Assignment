@@ -4,9 +4,9 @@ on:
   workflow_run:
     workflows: ["CI - Build, Test & Security"]
     types: [completed]
-    branches: [main]
+    branches: [ main ]
   push:
-    tags: ["v*.*.*"]
+    tags: [ 'v*.*.*' ]
 
 env:
   IMAGE_API: interacthub-api
@@ -17,17 +17,17 @@ env:
 
 jobs:
   check-ci-status:
-    name: ✅ Verify CI Pipeline Status
+    name: Verify CI Pipeline Status
     runs-on: self-hosted
     if: github.event.workflow_run.conclusion == 'success' || startsWith(github.ref, 'refs/tags/')
     outputs:
       should_deploy: ${{ steps.check.outputs.should_deploy }}
       image_tag: ${{ steps.resolve-tag.outputs.tag }}
     steps:
+      - uses: actions/checkout@v4
       - name: Gate - Confirm CI passed
         id: check
         run: echo "should_deploy=true" >> $GITHUB_OUTPUT
-
       - name: Resolve deployment image tag
         id: resolve-tag
         run: |
@@ -38,87 +38,63 @@ jobs:
           fi
 
   deploy:
-    name: 🚀 Deploy Locally & Cloudflare Tunnel
+    name: Deploy Locally & Cloudflare Tunnel
     needs: check-ci-status
     if: needs.check-ci-status.outputs.should_deploy == 'true'
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
-
-      - name: Write .env from secret
-        env:
-          API_ENV_FILE: ${{ secrets.API_ENV_FILE }}
-        run: |
-          if [ -n "$API_ENV_FILE" ]; then
-            printf "%s\n" "$API_ENV_FILE" > InteractHub_API/.env
-          fi
-
       - name: Ensure .env exists
         run: |
           if [ ! -f InteractHub_API/.env ]; then
-            echo "❌ InteractHub_API/.env not found."
+            echo "❌ InteractHub_API/.env not found"
             exit 1
           fi
-
-      - name: Start All Services (API, Worker, Nginx, Cloudflared)
-        env:
-          IMAGE_TAG: ${{ needs.check-ci-status.outputs.image_tag }}
-          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
-        run: |
-          cd InteractHub_API
-          docker compose up -d --no-build
-
-      - name: Pull/Build and Start Stack
+      - name: Pull Build and Start Stack
         run: |
           cd InteractHub_API
           IMAGE_TAG=${{ needs.check-ci-status.outputs.image_tag }} docker compose up -d --build api worker
-
-      - name: Wait for services to be ready
+      - name: Wait for services ready
         run: |
           for i in $(seq 1 20); do
-            # Check if nginx is responding (it's the entrypoint on 5153)
             HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5153/health || echo "000")
             if [ "${HTTP_STATUS}" -eq 200 ]; then
-              echo "✅ Services ready (nginx responding on 5153)"
+              echo "Services ready"
               exit 0
             fi
             echo "Attempt ${i}/20: HTTP ${HTTP_STATUS}. Waiting 3s..."
             sleep 3
           done
-          echo "⚠️ Services not fully ready after 60s, proceeding anyway"
-
-      - name: Start Cloudflare Tunnel
+          echo "Proceeding anyway"
+      - name: Start Cloudflare Quick Tunnel
+        id: deploy
         run: |
-          if ! pgrep -x cloudflared > /dev/null; then
-            cloudflared tunnel --token ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }} run &
-          fi
-
-      - name: Health Check (Local)
+          bash scripts/deploy.sh ${{ env.HEALTH_PORT }}
+      - name: Health Check Local
         run: |
           for i in $(seq 1 12); do
             HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:${HEALTH_PORT}/health || echo "000")
             if [ "${HTTP_STATUS}" -eq 200 ]; then
-              echo "✅ Local health check passed (HTTP 200)"
+              echo "✅ Local health check passed"
               exit 0
             fi
             echo "Attempt ${i}/12: HTTP ${HTTP_STATUS}. Retrying in 5s..."
             sleep 5
           done
-          echo "❌ Local health check FAILED after 12 attempts!"
+          echo "❌ Local health check FAILED"
           exit 1
-
-      - name: Health Check (Cloudflare Tunnel)
-        env:
-          PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
+      - name: Health Check Tunnel
         run: |
           for i in $(seq 1 12); do
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${PUBLIC_URL}/health" || echo "000")
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.deploy.outputs.public_url }}/health" || echo "000")
             if [ "${HTTP_STATUS}" -eq 200 ]; then
-              echo "✅ Cloudflare Tunnel health check passed (HTTP 200)"
+              echo "✅ Tunnel health check passed"
               exit 0
             fi
             echo "Attempt ${i}/12: HTTP ${HTTP_STATUS}. Retrying in 5s..."
             sleep 5
           done
-          echo "❌ Cloudflare Tunnel health check FAILED after 12 attempts!"
+          echo "❌ Tunnel health check FAILED"
           exit 1
+
+
