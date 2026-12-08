@@ -31,17 +31,24 @@ docker run -d \
 echo "Step 4: Waiting for tunnel to establish..."
 sleep 5
 
-# Step 5: Parse the generated URL from docker logs
-echo "Step 5: Parsing tunnel URL from logs..."
-TUNNEL_URL=$(docker logs interacthub-tunnel 2>&1 | grep -oE 'https?://[a-z0-9-]+\.trycloudflare\.com' | tail -1)
+# Step 5: Parse the generated URL from docker logs with retry
+echo "Step 5: Parsing tunnel URL from logs (with retry)..."
+TUNNEL_URL=""
+for i in $(seq 1 15); do
+  TUNNEL_URL=$(docker logs interacthub-tunnel 2>&1 | grep -oE 'https?://[a-z0-9-]+\.trycloudflare\.com' | tail -1)
+  if [ -n "$TUNNEL_URL" ]; then
+    echo "✅ Tunnel URL detected: $TUNNEL_URL"
+    break
+  fi
+  echo "Attempt ${i}/15: URL not yet visible in logs. Waiting 2s..."
+  sleep 2
+done
 
 if [ -z "$TUNNEL_URL" ]; then
-  echo "❌ Failed to detect Cloudflare Tunnel URL from logs"
+  echo "❌ Failed to detect Cloudflare Tunnel URL after 30s"
   docker logs interacthub-tunnel
   exit 1
 fi
-
-echo "✅ Tunnel URL detected: $TUNNEL_URL"
 
 # Step 6: Export URL for GitHub Actions workflow
 echo "Step 6: Exporting URL for GitHub Actions..."
