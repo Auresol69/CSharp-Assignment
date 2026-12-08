@@ -162,21 +162,35 @@ public class PostController : ControllerBase
     [HttpGet("feed")]
     public async Task<IActionResult> GetFeed([FromQuery] DateTime? lastTimestamp, [FromQuery] int limit = 10)
     {
-        var posts = await _postService.GetPostsAsync(lastTimestamp, limit);
-
-        // Map entities to DTOs to avoid Object Cycle
-        var postDtos = posts.Select(MapPostToResponse).ToList();
-
-        var nextTimestamp = posts.Any()
-            ? posts.Last().CreatedAt
-            : (DateTime?)null;
-
-        return Ok(new
+        try
         {
-            data = postDtos,
-            nextTimestamp = nextTimestamp,
-            hasMore = posts.Count == limit
-        });
+            var posts = await _postService.GetPostsAsync(lastTimestamp, limit);
+
+            // Map entities to DTOs to avoid Object Cycle
+            var postDtos = posts.Select(MapPostToResponse).ToList();
+
+            var nextTimestamp = posts.Any()
+                ? posts.Last().CreatedAt
+                : (DateTime?)null;
+
+            return Ok(new
+            {
+                data = postDtos,
+                nextTimestamp = nextTimestamp,
+                hasMore = posts.Count == limit
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching feed");
+            // Return empty feed instead of 500
+            return Ok(new
+            {
+                data = new List<object>(),
+                nextTimestamp = (DateTime?)null,
+                hasMore = false
+            });
+        }
     }
 
     private static PostResponseDto MapPostToResponse(Post post)

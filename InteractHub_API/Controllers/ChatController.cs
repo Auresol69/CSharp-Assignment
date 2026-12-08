@@ -39,9 +39,18 @@ public class ChatController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<ConversationDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetConversations()
     {
-        var userId = CurrentUserId;
-        var conversations = await _chatService.GetConversationsAsync(userId);
-        return Ok(conversations);
+        try
+        {
+            var userId = CurrentUserId;
+            var conversations = await _chatService.GetConversationsAsync(userId);
+            return Ok(conversations);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching conversations");
+            // Return empty list instead of 500
+            return Ok(Array.Empty<ConversationDto>());
+        }
     }
 
     // ──────────────────────────────────────────────────────────────────────

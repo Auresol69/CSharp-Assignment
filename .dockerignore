@@ -1,0 +1,9 @@
+﻿actions-runner
+**/node_modules
+**/bin
+**/obj
+ClientApp/dist
+.git
+.vs
+*.user
+*.log

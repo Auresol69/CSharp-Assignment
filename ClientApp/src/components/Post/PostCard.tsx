@@ -5,6 +5,7 @@ import {
   Trash2, Edit3, Share2 
 } from 'lucide-react';
 import { useVideoPlayer } from '../../hooks/useVideoPlayer';
+import ReportModal from './ReportModal';
 import type { IPost } from '../../types/Post';
 import PostActions from './PostActions';
 import PostHeader from './PostHeader';
@@ -65,6 +66,7 @@ const PostCard = ({ post, isShared = false, onTagClick, onDeleted }: Props) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   
   const [isExpanded, setIsExpanded] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const CHARACTER_LIMIT = 150;
   const isLongContent = post.content ? post.content.length > CHARACTER_LIMIT : false;
   const isVideoFile = !!mediaUrl && (VIDEO_FILE_PATTERN.test(mediaUrl) || mediaUrl.includes('vjs.zencdn.net'));
@@ -106,7 +108,7 @@ const PostCard = ({ post, isShared = false, onTagClick, onDeleted }: Props) => {
   const menuItems = [
     { icon: <Bookmark size={18} />, label: 'Lưu bài viết', onClick: () => console.log('Saved') },
     { icon: <EyeOff size={18} />, label: 'Ẩn bài viết', onClick: () => setIsHidden(true) },
-    { icon: <Flag size={18} />, label: 'Báo cáo', onClick: () => console.log('Reported'), danger: true },
+    { icon: <Flag size={18} />, label: 'Báo cáo', onClick: () => setShowReportModal(true), danger: true },
     { icon: <Share2 size={18} />, label: 'Sao chép link', onClick: () => navigator.clipboard.writeText(window.location.origin + `/Home/${post.id}`) },
   ];
 
@@ -219,6 +221,12 @@ const PostCard = ({ post, isShared = false, onTagClick, onDeleted }: Props) => {
         <PostDetailModal 
           post={post} 
           onClose={() => setIsModalOpen(false)} 
+        />
+      )}
+      {showReportModal && (
+        <ReportModal 
+          postId={post.id} 
+          onClose={() => setShowReportModal(false)} 
         />
       )}
     </>

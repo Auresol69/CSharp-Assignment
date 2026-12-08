@@ -10,10 +10,14 @@ export default function useFeed(initialLoad = true, pageSize = 10) {
   const [hasMore, setHasMore] = useState<boolean>(true);
 
   const load = useCallback(async (refresh = false) => {
+    // Prevent loading if already loading, no more data, or error state without refresh
     if (loading) return;
+    if (!refresh && !hasMore) return;
+    if (!refresh && error && !initialLoad) return;
+
     setLoading(true);
     try {
-      const { posts: fetched, nextTimestamp: next, hasMore: more } = await postsApi.getFeed(refresh ? null : nextTimestamp, pageSize);
+      const { posts: fetched, nextTimestamp: next, hasMore: _more } = await postsApi.getFeed(refresh ? null : nextTimestamp, pageSize);
       setPosts((prev) => {
         if (refresh) {
           return fetched;
@@ -31,20 +35,23 @@ export default function useFeed(initialLoad = true, pageSize = 10) {
         return deduplicated;
       });
       setNextTimestamp(next ?? null);
-      setHasMore(!!more);
+      // If fetched fewer than limit, there's no more data
+      setHasMore(fetched.length >= pageSize);
       setError(null);
     } catch (err: any) {
       setError(err?.message ?? 'Lỗi khi tải feed');
+      // Stop infinite retry loop on error - don't keep hasMore=true
+      setHasMore(false);
     } finally {
       setLoading(false);
     }
-  }, [nextTimestamp, pageSize, loading]);
+  }, [nextTimestamp, pageSize, loading, hasMore, error, initialLoad]);
 
   useEffect(() => {
     if (!initialLoad) return;
     load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialLoad]);
 
   return {
     posts,

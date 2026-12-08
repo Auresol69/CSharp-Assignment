@@ -134,6 +134,11 @@ function Home() {
                     Đã hết bài viết
                   </div>
                 )}
+                {!hasMore && filteredPosts.length === 0 && (
+                  <div className={`py-6 text-center text-sm font-medium ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+                    Đã hết bài viết có thể xem
+                  </div>
+                )}
               </>
             )}
           </div>

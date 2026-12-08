@@ -192,6 +192,12 @@ services:
     environment:
       # Lấy pass từ file .env, nếu không có sẽ mặc định là InteractHub123
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-InteractHub123}
+      # Tắt APOC plugin nếu không thực sự cần thiết để tránh download/trời dài tại startup
+      # NEO4J_apoc_sample_install=false
+      # Tối ưu tài nguyên để container khởi động nhanh hơn và tránh crash do RAM không足够
+      NEO4J_server_memory_heap_initial__size: 512M
+      NEO4J_server_memory_heap_max__size: 512M
+      NEO4J_server_memory_pagecache_size: 1G
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
@@ -200,10 +206,10 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "cypher-shell -u neo4j -p ${NEO4J_PASSWORD:-InteractHub123} 'RETURN 1'"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
+      interval: 15s
+      timeout: 15s
+      retries: 10
+      start_period: 90s
 
 networks:
   interacthub_net:

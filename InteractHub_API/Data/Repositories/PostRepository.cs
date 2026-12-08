@@ -22,8 +22,19 @@ public class PostRepository : IPostRepository
     {
         // If lastTimestamp is null or default, use now
         var cursor = (!lastTimestamp.HasValue || lastTimestamp == default) ? DateTime.UtcNow : lastTimestamp.Value;
-        var blacklistedPosts = await _redis.GetDatabase().SetMembersAsync(BlacklistedPostsKey);
-        var blacklistedPostIds = blacklistedPosts.Select(value => value.ToString()).ToArray();
+        
+        string[] blacklistedPostIds = [];
+        try
+        {
+            // Handle Redis connection issues gracefully - if Redis is unavailable, treat as empty blacklist
+            var blacklistedPosts = await _redis.GetDatabase().SetMembersAsync(BlacklistedPostsKey);
+            blacklistedPostIds = blacklistedPosts.Select(value => value.ToString()).ToArray();
+        }
+        catch (Exception)
+        {
+            // If Redis is unavailable, treat as empty blacklist - don't fail the request
+            blacklistedPostIds = [];
+        }
 
         var query = _dbContext.Posts
             .AsNoTracking()
