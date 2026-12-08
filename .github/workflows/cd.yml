@@ -38,7 +38,7 @@ jobs:
           fi
 
   deploy:
-    name: 🚀 Deploy Locally & Start Cloudflare Tunnel
+    name: 🚀 Deploy Locally & Cloudflare Tunnel
     needs: check-ci-status
     if: needs.check-ci-status.outputs.should_deploy == 'true'
     runs-on: self-hosted
@@ -56,10 +56,31 @@ jobs:
             exit 1
           fi
 
+      - name: Install cloudflared
+        run: |
+          # Install cloudflared binary from GitHub CLI release
+          CLF_VER=$(curl -s https://api.github.com/repos/cloudflare/cloudflared/releases/latest | grep -oP '"tag_name": "\K(.*)(?=")' || echo "v1.33.0")
+          curl -L "https://github.com/cloudflare/cloudflared/releases/download/${CLF_VER}/cloudflared-linux-amd64" -o /usr/local/bin/cloudflared
+          chmod +x /usr/local/bin/cloudflared
+
       - name: Pull/Build and Start Stack
         run: |
           cd InteractHub_API
           IMAGE_TAG=${{ needs.check-ci-status.outputs.image_tag }} docker compose up -d --build api worker
+
+      - name: Wait for services to be ready
+        run: |
+          for i in $(seq 1 20); do
+            # Check if nginx is responding (it's the entrypoint on 5153)
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5153/health || echo "000")
+            if [ "${HTTP_STATUS}" -eq 200 ]; then
+              echo "✅ Services ready (nginx responding on 5153)"
+              exit 0
+            fi
+            echo "Attempt ${i}/20: HTTP ${HTTP_STATUS}. Waiting 3s..."
+            sleep 3
+          done
+          echo "⚠️ Services not fully ready after 60s, proceeding anyway"
 
       - name: Start Cloudflare Tunnel
         run: |
