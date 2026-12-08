@@ -44,6 +44,16 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
+      - name: Copy .env from home config if present
+        run: |
+          if [ -f "$HOME/interacthub-config/.env" ]; then
+            cp "$HOME/interacthub-config/.env" "${GITHUB_WORKSPACE}/InteractHub_API/.env"
+            echo "✅ Copied .env from $HOME/interacthub-config/"
+          else
+            echo "ℹ️ No .env found at $HOME/interacthub-config/.env"
+          fi
+
+
       - name: Ensure .env exists
         run: |
           if [ ! -f "${GITHUB_WORKSPACE}/InteractHub_API/.env" ]; then
