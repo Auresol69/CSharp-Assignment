@@ -19,6 +19,18 @@ services:
       timeout: 5s
       retries: 5
 
+  # ============ FRONTEND (React + Vite) ============
+  frontend:
+    build:
+      context: ../ClientApp
+      dockerfile: Dockerfile
+    # Không expose port ra host — traffic đi qua Nginx
+    expose:
+      - "5173"
+    networks:
+      - interacthub_net
+    restart: unless-stopped
+
   # ============ API (scalable — không dùng container_name cố định) ============
   api:
     build:
