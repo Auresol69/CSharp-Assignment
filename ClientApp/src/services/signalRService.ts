@@ -24,7 +24,7 @@ export const createSignalRConnection = async (token: string): Promise<HubConnect
   }
 
   connection = new HubConnectionBuilder()
-    .withUrl(import.meta.env.VITE_HUB_URL || "http://localhost:5153/hubs/notification", {
+    .withUrl(import.meta.env.VITE_HUB_URL || "/hubs/notification", {
       accessTokenFactory: () => token,
       skipNegotiation: false,
       transport: undefined,

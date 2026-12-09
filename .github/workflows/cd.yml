@@ -13,7 +13,7 @@ env:
   IMAGE_FRONTEND: interacthub-frontend
   IMAGE_WORKER: interacthub-worker
   COMPOSE_FILE: docker-compose.yml
-  HEALTH_PORT: 5153
+  HEALTH_PORT: 80
 
 jobs:
   check-ci-status:
@@ -79,7 +79,7 @@ jobs:
       - name: Start Cloudflare Quick Tunnel
         id: deploy
         run: |
-          bash ${GITHUB_WORKSPACE}/scripts/deploy.sh ${{ env.HEALTH_PORT }}
+          bash ${GITHUB_WORKSPACE}/scripts/deploy.sh 80
       - name: Health Check Local
         run: |
           for i in $(seq 1 12); do
