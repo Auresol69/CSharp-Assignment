@@ -9,7 +9,7 @@ public class ApiIntegrationTests
     // In CI (GitHub Actions), this defaults to localhost and will be skipped gracefully
     // because no live server is available without a full docker-compose stack.
     private static readonly string BaseUrl =
-        Environment.GetEnvironmentVariable("INTERACTHUB_API_BASEURL") ?? "http://127.0.0.1:5153";
+        Environment.GetEnvironmentVariable("INTERACTHUB_API_BASEURL") ?? "http://127.0.0.1:80";
 
     private static async Task<bool> IsApiAvailableAsync(HttpClient client)
     {
@@ -41,6 +41,7 @@ public class ApiIntegrationTests
     public async Task ProtectedEndpoints_WithoutToken_ShouldReturn401Or403()
     {
         using var client = new HttpClient { BaseAddress = new Uri(BaseUrl) };
+        client.DefaultRequestHeaders.Add("Origin", "https://test.trycloudflare.com");
         await SkipIfApiUnavailableAsync(client);
 
         var paths = new[]
@@ -66,6 +67,7 @@ public class ApiIntegrationTests
     public async Task Auth_Register_Then_Login_ShouldSucceed()
     {
         using var client = new HttpClient { BaseAddress = new Uri(BaseUrl) };
+        client.DefaultRequestHeaders.Add("Origin", "https://test.trycloudflare.com");
         await SkipIfApiUnavailableAsync(client);
 
         var email = $"it_{Guid.NewGuid():N}@interacthub.local";
