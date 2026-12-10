@@ -4,9 +4,9 @@ on:
   workflow_run:
     workflows: ["CI - Build, Test & Security"]
     types: [completed]
-    branches: [ main ]
+    branches: [main]
   push:
-    tags: [ 'v*.*.*' ]
+    tags: ["v*.*.*"]
 
 env:
   IMAGE_API: interacthub-api
@@ -52,7 +52,6 @@ jobs:
           else
             echo "ℹ️ No .env found at $HOME/interacthub-config/.env"
           fi
-
 
       - name: Ensure .env exists
         run: |
@@ -106,5 +105,8 @@ jobs:
           done
           echo "❌ Tunnel health check FAILED"
           exit 1
-
-
+      - name: Cleanup Docker & Runner Workspace
+        if: always()
+        run: |
+          docker image prune -f
+          docker builder prune -f --filter "until=24h"

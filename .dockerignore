@@ -7,3 +7,4 @@ ClientApp/dist
 .vs
 *.user
 *.log
+/.clinerules

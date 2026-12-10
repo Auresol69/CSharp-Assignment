@@ -2,10 +2,10 @@ name: CI - Build, Test & Security
 
 on:
   push:
-    branches: [ main, develop ]
-    tags: [ 'v*.*.*' ]
+    branches: [main, develop]
+    tags: ["v*.*.*"]
   pull_request:
-    branches: [ main, develop ]
+    branches: [main, develop]
 
 env:
   IMAGE_API: interacthub-api
@@ -26,13 +26,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: "npm"
           cache-dependency-path: ClientApp/package-lock.json
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: "10.0.x"
 
       - name: "[Frontend] npm audit - Check for known CVEs"
         continue-on-error: true
@@ -64,7 +64,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: "npm"
           cache-dependency-path: ClientApp/package-lock.json
 
       - name: Install Dependencies
@@ -111,7 +111,7 @@ jobs:
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: "10.0.x"
 
       - name: Restore NuGet Dependencies
         run: dotnet restore CSharp-Assignment.slnx
@@ -149,10 +149,10 @@ jobs:
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: interacthub-api:${{ github.sha }}
-          format: 'table'
-          exit-code: '1'
+          format: "table"
+          exit-code: "1"
           ignore-unfixed: true
-          severity: 'CRITICAL'
+          severity: "CRITICAL"
 
       - name: Build Frontend Image
         run: docker build -t interacthub-frontend:${{ github.sha }} -t interacthub-frontend:latest -f ./ClientApp/Dockerfile ./ClientApp
@@ -161,10 +161,10 @@ jobs:
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: interacthub-frontend:${{ github.sha }}
-          format: 'table'
-          exit-code: '1'
+          format: "table"
+          exit-code: "1"
           ignore-unfixed: true
-          severity: 'CRITICAL'
+          severity: "CRITICAL"
 
       - name: Build Worker Image
         run: docker build -t interacthub-worker:${{ github.sha }} -t interacthub-worker:latest -f ./InteractHub_Worker/Dockerfile .
@@ -173,7 +173,12 @@ jobs:
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: interacthub-worker:${{ github.sha }}
-          format: 'table'
-          exit-code: '1'
+          format: "table"
+          exit-code: "1"
           ignore-unfixed: true
-          severity: 'CRITICAL'
+          severity: "CRITICAL"
+      - name: Cleanup Docker & Runner Workspace
+        if: always()
+        run: |
+          docker image prune -f
+          docker builder prune -f --filter "until=24h"
