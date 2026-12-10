@@ -5,9 +5,9 @@ services:
     container_name: interacthub_nginx
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
       frontend:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "80:80"
       - "5153:5153"
@@ -17,11 +17,11 @@ services:
       - interacthub_net
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://api:8080/health && wget -q --spider http://frontend:5173/ || exit 1"]
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
   # ============ FRONTEND (React + Vite) ============
   frontend:
@@ -35,6 +35,12 @@ services:
     networks:
       - interacthub_net
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:5173/ || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
   # ============ API (scalable — không dùng container_name cố định) ============
   api:
@@ -46,7 +52,7 @@ services:
       sqlserver:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       neo4j:
         condition: service_healthy
     environment:
@@ -85,6 +91,12 @@ services:
         limits:
           cpus: "1.0"
           memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
   qwen-moderation:
     build:
