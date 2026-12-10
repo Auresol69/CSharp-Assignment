@@ -209,6 +209,7 @@ builder.Services.AddSkillServices(builder.Configuration);
 // 5. CONTROLLERS + SWAGGER / OPENAPI + SIGNALR
 // ═══════════════════════════════════════════════════════════════════
 builder.Services.AddControllers();
+builder.Services.AddHealthChecks();
 
 // Sử dụng tính năng Pub/Sub của Redis để làm "cầu nối" cho SignalR.
 builder.Services.AddSignalR()
@@ -317,6 +318,7 @@ app.UseAuthorization();
 app.UseMiddleware<RateLimitingMiddleware>();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 // Mở cổng WebSocket
 app.MapHub<NotificationHub>("/hubs/notification");

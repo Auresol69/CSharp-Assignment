@@ -13,9 +13,10 @@ WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
-# Upgrade OS packages to patch known CVEs (tar, openssl, gpgv, etc.)
+# Upgrade OS packages to patch known CVEs (tar, openssl, gpgv, etc.) and install wget for container healthcheck
 RUN apt-get update \
     && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends wget \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/publish .
