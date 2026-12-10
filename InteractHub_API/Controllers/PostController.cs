@@ -193,6 +193,77 @@ public class PostController : ControllerBase
         }
     }
 
+    [HttpGet("recommended")]
+    [HttpGet("/api/posts/recommended")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRecommended([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+    {
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize, 1, 50);
+
+        try
+        {
+            var userId = User.FindFirstValue("uid") ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+            var posts = await _postService.GetRecommendedPostsAsync(userId, safePage, safePageSize);
+            var postDtos = posts.Select(MapPostToResponse).ToList();
+
+            return Ok(new
+            {
+                data = postDtos,
+                page = safePage,
+                pageSize = safePageSize,
+                hasMore = postDtos.Count == safePageSize
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching recommended feed");
+            return Ok(new
+            {
+                data = new List<object>(),
+                page = safePage,
+                pageSize = safePageSize,
+                hasMore = false
+            });
+        }
+    }
+
+    [HttpGet("by-hashtag/{tag}")]
+    [HttpGet("/api/posts/by-hashtag/{tag}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetByHashtag(string tag, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+    {
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize, 1, 50);
+
+        try
+        {
+            var posts = await _postService.GetPostsByHashtagAsync(tag, safePage, safePageSize);
+            var postDtos = posts.Select(MapPostToResponse).ToList();
+
+            return Ok(new
+            {
+                hashtag = tag.Trim().TrimStart('#').ToLowerInvariant(),
+                data = postDtos,
+                page = safePage,
+                pageSize = safePageSize,
+                hasMore = postDtos.Count == safePageSize
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching posts by hashtag #{Tag}", tag);
+            return Ok(new
+            {
+                hashtag = tag,
+                data = new List<object>(),
+                page = safePage,
+                pageSize = safePageSize,
+                hasMore = false
+            });
+        }
+    }
+
     private static PostResponseDto MapPostToResponse(Post post)
     {
         return new PostResponseDto

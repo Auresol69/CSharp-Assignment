@@ -1,10 +1,13 @@
 using Neo4j.Driver;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using InteractHub_Shared.DTOs.Posts;
 
 public interface IAdvancedGraphService
 {
-    Task<List<RecommendedPostDto>> GetPersonalizedRecommendationsAsync(int userId, int page, int pageSize);
+    Task<List<RecommendedPostDto>> GetPersonalizedRecommendationsAsync(string userId, int page, int pageSize);
+
+    Task<List<string>> GetPostIdsByHashtagAsync(string tagName, int page, int pageSize);
 
     /// <summary>
     /// Tạo hoặc cập nhật node User trong Neo4j (idempotent qua MERGE).
@@ -32,14 +35,18 @@ public interface IAdvancedGraphService
 public class AdvancedGraphService : IAdvancedGraphService
 {
     private readonly IDriver _driver;
+    private readonly ILogger<AdvancedGraphService> _logger;
 
-    public AdvancedGraphService(IConfiguration config)
+    public AdvancedGraphService(IConfiguration config, ILogger<AdvancedGraphService> logger)
     {
+        _logger = logger;
         // Khởi tạo Driver - Nên đăng ký Driver dưới dạng Singleton trong Dependency Injection
         // Uri và User từ appsettings.json, Password từ environment variable (docker-compose)
-        string uri = config["Neo4j:Uri"];
-        string user = config["Neo4j:User"];
-        string password = Environment.GetEnvironmentVariable("Neo4j__Password") ?? "InteractHub123";
+        string uri = config["Neo4j:Uri"] ?? "bolt://localhost:7687";
+        string user = config["Neo4j:User"] ?? "neo4j";
+        string password = Environment.GetEnvironmentVariable("Neo4j__Password")
+            ?? config["Neo4j:Password"]
+            ?? "InteractHub123";
         
         _driver = GraphDatabase.Driver(
             uri, 
@@ -47,32 +54,38 @@ public class AdvancedGraphService : IAdvancedGraphService
         );
     }
 
-    public async Task<List<RecommendedPostDto>> GetPersonalizedRecommendationsAsync(int userId, int page, int pageSize)
+    public async Task<List<RecommendedPostDto>> GetPersonalizedRecommendationsAsync(string userId, int page, int pageSize)
     {
-        int skip = (page - 1) * pageSize;
-        int limit = pageSize;
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return new List<RecommendedPostDto>();
+        }
 
-        // Duyệt đồ thị qua 3 bước (User -> Post -> Hashtag -> RecommendedPost)
-        string cypherQuery = @"
-            MATCH (u:User {id: $userId})-[:LIKED]->(myLikedPost:Post)-[:TAGGED]->(h:Hashtag)
+        int safePage = Math.Max(1, page);
+        int safePageSize = Math.Clamp(pageSize, 1, 50);
+        int skip = (safePage - 1) * safePageSize;
+        int limit = safePageSize;
+
+        // Local Retriever: xuất phát từ (:User {id: $userId}) -> [:POSTED|:LIKED] -> (:Post) -> [:TAGGED] -> (:Hashtag) <- [:TAGGED] - (recommendedPost:Post)
+        const string cypherQuery = @"
+            MATCH (u:User {id: $userId})-[:POSTED|:LIKED]->(seedPost:Post)-[:TAGGED]->(h:Hashtag)
             MATCH (h)<-[:TAGGED]-(recommendedPost:Post)
             
-            // Điều kiện loại trừ: Không lấy bài viết của chính mình, bài đã LIKE
+            // Điều kiện loại trừ: Không lấy bài viết của chính mình hoặc bài đã LIKE
             WHERE NOT (u)-[:POSTED]->(recommendedPost) 
               AND NOT (u)-[:LIKED]->(recommendedPost)
-              AND recommendedPost.id <> myLikedPost.id
+              AND recommendedPost.id <> seedPost.id
             
             // Gom nhóm tính toán Score và gom các tên Hashtag chung vào một mảng
             WITH recommendedPost, 
                  COUNT(DISTINCT h) AS commonTagsCount, 
                  COLLECT(DISTINCT h.name) AS sharedTags
             
-            // Công thức tính điểm ưu tiên (Ví dụ đơn giản: dựa trên số lượng tag trùng)
             RETURN recommendedPost.id AS PostId, 
                    commonTagsCount AS SharedTagsCount, 
                    sharedTags AS SharedTags,
                    ToFloat(commonTagsCount) * 1.5 AS RecommendationScore
-            ORDER BY RecommendationScore DESC, PostId DESC
+            ORDER BY commonTagsCount DESC, coalesce(recommendedPost.createdAt, '') DESC, recommendedPost.id DESC
             SKIP $skip LIMIT $limit";
 
         var parameters = new Dictionary<string, object>
@@ -84,31 +97,27 @@ public class AdvancedGraphService : IAdvancedGraphService
 
         var recommendedPosts = new List<RecommendedPostDto>();
 
-        // Sử dụng AsyncSession với cấu hình tối ưu hiệu năng đọc (Read Session)
         await using var session = _driver.AsyncSession(o => o.WithDatabase("neo4j"));
 
         try
         {
-            // ExecuteReadAsync tự động quản lý retry logic nếu kết nối mạng chập chờn
             await session.ExecuteReadAsync(async tx =>
             {
                 var resultCursor = await tx.RunAsync(cypherQuery, parameters);
 
-                // Mapping dữ liệu thô (IRecord) sang C# Object đầy thách thức
                 while (await resultCursor.FetchAsync())
                 {
                     var record = resultCursor.Current;
 
-                    // Bóc tách an toàn các kiểu dữ liệu của Neo4j (string GUID, Long → Int)
                     string postId = record["PostId"].As<string>();
                     int sharedTagsCount = record["SharedTagsCount"].As<int>();
                     double score = record["RecommendationScore"].As<double>();
                     
-                    // Neo4j trả về List<object>, cần cast mượt mà sang List<string>
                     var sharedTagsList = record["SharedTags"].As<List<object>>()
-                                            .Select(x => x.ToString())
-                                            .Where(x => x != null)
-                                            .ToList()!;
+                        .Select(x => x?.ToString())
+                        .Where(x => !string.IsNullOrEmpty(x))
+                        .Cast<string>()
+                        .ToList();
 
                     recommendedPosts.Add(new RecommendedPostDto(postId, sharedTagsCount, sharedTagsList, score));
                 }
@@ -116,11 +125,64 @@ public class AdvancedGraphService : IAdvancedGraphService
         }
         catch (Exception ex)
         {
-            // Log error ở đây tùy theo hệ thống của bạn (Serilog/ILogger)
-            throw new Exception("Lỗi khi truy vấn đồ thị gợi ý bài viết", ex);
+            _logger.LogWarning(ex, "Neo4j local retriever failed for user {UserId}; falling back to SQL DB.", userId);
+            return new List<RecommendedPostDto>();
         }
 
         return recommendedPosts;
+    }
+
+    public async Task<List<string>> GetPostIdsByHashtagAsync(string tagName, int page, int pageSize)
+    {
+        var normalizedTag = tagName?.Trim().TrimStart('#').ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedTag))
+        {
+            return new List<string>();
+        }
+
+        int safePage = Math.Max(1, page);
+        int safePageSize = Math.Clamp(pageSize, 1, 50);
+        int skip = (safePage - 1) * safePageSize;
+        int limit = safePageSize;
+
+        const string cypherQuery = @"
+            MATCH (:Hashtag {name: $tagName})<-[:TAGGED]-(p:Post)
+            RETURN DISTINCT p.id AS PostId, coalesce(p.createdAt, '') AS CreatedAt
+            ORDER BY CreatedAt DESC, PostId DESC
+            SKIP $skip LIMIT $limit";
+
+        var postIds = new List<string>();
+
+        await using var session = _driver.AsyncSession(o => o.WithDatabase("neo4j"));
+
+        try
+        {
+            await session.ExecuteReadAsync(async tx =>
+            {
+                var resultCursor = await tx.RunAsync(cypherQuery, new
+                {
+                    tagName = normalizedTag,
+                    skip,
+                    limit
+                });
+
+                while (await resultCursor.FetchAsync())
+                {
+                    var postId = resultCursor.Current["PostId"].As<string>();
+                    if (!string.IsNullOrWhiteSpace(postId))
+                    {
+                        postIds.Add(postId);
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Neo4j hashtag retriever failed for tag #{Tag}; falling back to SQL DB.", normalizedTag);
+            return new List<string>();
+        }
+
+        return postIds;
     }
 
     // ──────────────────────────────────────────────────────────────
@@ -156,6 +218,7 @@ public class AdvancedGraphService : IAdvancedGraphService
         // MERGE node Post, MERGE node User (đảm bảo tồn tại), rồi MERGE relationship [:POSTED]
         const string cypher = """
             MERGE (p:Post {id: $postId})
+            ON CREATE SET p.createdAt = $createdAt
             MERGE (u:User {id: $userId})
             MERGE (u)-[:POSTED]->(p)
             """;
@@ -163,9 +226,10 @@ public class AdvancedGraphService : IAdvancedGraphService
         await using var session = _driver.AsyncSession(o => o.WithDatabase("neo4j"));
         try
         {
+            var createdAt = DateTime.UtcNow.ToString("O");
             await session.ExecuteWriteAsync(async tx =>
             {
-                var cursor = await tx.RunAsync(cypher, new { postId, userId });
+                var cursor = await tx.RunAsync(cypher, new { postId, userId, createdAt });
                 await cursor.ConsumeAsync();
             });
         }

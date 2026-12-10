@@ -8,6 +8,10 @@ public interface IPostService
 {
     Task<List<Post>> GetPostsAsync(DateTime? lastTimestamp, int limit);
 
+    Task<List<Post>> GetRecommendedPostsAsync(string userId, int page, int pageSize);
+
+    Task<List<Post>> GetPostsByHashtagAsync(string tag, int page, int pageSize);
+
     Task<Post> GetPostByIdAsync(string postId, string requesterId, bool isAdmin);
 
     Task<PostModerationStatusDto> GetModerationStatusAsync(string postId, string userId);

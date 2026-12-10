@@ -32,6 +32,31 @@ export async function getFeed(lastTimestamp?: string | null, limit = 10) {
   };
 }
 
+export async function getRecommendedPosts(page = 1, pageSize = 10) {
+  const res = await api.get('/posts/recommended', { params: { page, pageSize } });
+  const data = res.data;
+  const posts: IPost[] = (data.data as IPostResponseDto[]).map(mapPostDtoToIPost);
+  return {
+    posts,
+    page: (data.page as number) ?? page,
+    hasMore: !!data.hasMore,
+  };
+}
+
+export async function getPostsByHashtag(tag: string, page = 1, pageSize = 10) {
+  const normalizedTag = tag.trim().replace(/^#+/, '').toLowerCase();
+  const res = await api.get(`/posts/by-hashtag/${encodeURIComponent(normalizedTag)}`, {
+    params: { page, pageSize },
+  });
+  const data = res.data;
+  const posts: IPost[] = (data.data as IPostResponseDto[]).map(mapPostDtoToIPost);
+  return {
+    posts,
+    page: (data.page as number) ?? page,
+    hasMore: !!data.hasMore,
+  };
+}
+
 export async function getPostById(postId: string) {
   const res = await api.get(`/post/${postId}`);
   return res.data as IPostResponseDto;

@@ -273,6 +273,105 @@ public sealed class PostService : IPostService
         return await _postRepository.GetPostsAsync(lastTimestamp, limit);
     }
 
+    public async Task<List<Post>> GetRecommendedPostsAsync(string userId, int page, int pageSize)
+    {
+        int safePage = Math.Max(1, page);
+        int safePageSize = Math.Clamp(pageSize, 1, 50);
+
+        var recommendations = await _graphService.GetPersonalizedRecommendationsAsync(userId, safePage, safePageSize);
+        if (recommendations.Count > 0)
+        {
+            var orderedIds = recommendations.Select(r => r.PostId).ToList();
+            var hydrated = await HydratePostsByIdsAsync(orderedIds);
+            if (hydrated.Count > 0)
+            {
+                return hydrated;
+            }
+        }
+
+        // Fallback về DB chính nếu Neo4j chưa có dữ liệu hoặc chưa trả về kết quả
+        int skip = (safePage - 1) * safePageSize;
+        return await BuildHydratedPostQuery()
+            .Where(p => p.ModerationStatus == PostModerationStatus.Approved)
+            .OrderByDescending(p => p.Likes.Count + p.Comments.Count)
+            .ThenByDescending(p => p.CreatedAt)
+            .Skip(skip)
+            .Take(safePageSize)
+            .ToListAsync();
+    }
+
+    public async Task<List<Post>> GetPostsByHashtagAsync(string tag, int page, int pageSize)
+    {
+        var normalizedTag = tag?.Trim().TrimStart('#').ToLowerInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedTag))
+        {
+            return [];
+        }
+
+        int safePage = Math.Max(1, page);
+        int safePageSize = Math.Clamp(pageSize, 1, 50);
+
+        var postIds = await _graphService.GetPostIdsByHashtagAsync(normalizedTag, safePage, safePageSize);
+        if (postIds.Count > 0)
+        {
+            var hydrated = await HydratePostsByIdsAsync(postIds);
+            if (hydrated.Count > 0)
+            {
+                return hydrated;
+            }
+        }
+
+        // Fallback về DB chính nếu Neo4j chưa có dữ liệu cho hashtag này
+        int skip = (safePage - 1) * safePageSize;
+        return await BuildHydratedPostQuery()
+            .Where(p => p.ModerationStatus == PostModerationStatus.Approved
+                && p.PostHashtags.Any(ph => ph.Hashtag.NoiDung == normalizedTag))
+            .OrderByDescending(p => p.CreatedAt)
+            .Skip(skip)
+            .Take(safePageSize)
+            .ToListAsync();
+    }
+
+    private IQueryable<Post> BuildHydratedPostQuery()
+    {
+        return _dbContext.Posts
+            .AsNoTracking()
+            .Include(p => p.PostMedias)
+            .Include(p => p.TaiKhoan)
+            .Include(p => p.Likes)
+            .Include(p => p.Comments)
+            .Include(p => p.Reposts)
+            .Include(p => p.ParentPost)
+                .ThenInclude(parent => parent!.PostMedias)
+            .Include(p => p.ParentPost)
+                .ThenInclude(parent => parent!.TaiKhoan);
+    }
+
+    private async Task<List<Post>> HydratePostsByIdsAsync(IReadOnlyList<string> orderedIds)
+    {
+        if (orderedIds.Count == 0)
+        {
+            return [];
+        }
+
+        var posts = await BuildHydratedPostQuery()
+            .Where(p => orderedIds.Contains(p.IdPost)
+                && p.ModerationStatus == PostModerationStatus.Approved)
+            .ToListAsync();
+
+        var postById = posts.ToDictionary(p => p.IdPost);
+        var ordered = new List<Post>(orderedIds.Count);
+        foreach (var id in orderedIds)
+        {
+            if (postById.TryGetValue(id, out var post))
+            {
+                ordered.Add(post);
+            }
+        }
+
+        return ordered;
+    }
+
     private async Task ExtractAndLinkHashtagsAsync(string postId, string content)
     {
         var hashtags = ExtractHashtagsFromContent(content);

@@ -1,4 +1,4 @@
-import useFeed from '../hooks/useFeed';
+import useFeed, { type FeedMode } from '../hooks/useFeed';
 import useStories from '../hooks/useStories';
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -23,8 +23,9 @@ function Home() {
     storyId?: string;
   }>();
 
+  const [feedMode, setFeedMode] = useState<FeedMode>('latest');
   const [filterTag, setFilterTag] = useState<string | null>(null);
-  const { posts, loading: isLoading, refresh, hasMore, load } = useFeed(true, 10);
+  const { posts, loading: isLoading, refresh, hasMore, load } = useFeed(true, 10, feedMode, filterTag);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const { userStories, loading: storiesLoading } = useStories(20);
 
@@ -78,9 +79,16 @@ function Home() {
     refresh();
   };
 
-  const filteredPosts = filterTag
-    ? posts.filter((p) => p.content.includes(filterTag) || p.sharedPost?.content.includes(filterTag))
-    : posts;
+  const handleSelectTag = (tag: string | null) => {
+    if (!tag) {
+      setFilterTag(null);
+      return;
+    }
+    const normalized = tag.trim().replace(/^#+/, '');
+    setFilterTag(normalized || null);
+  };
+
+  const filteredPosts = posts;
 
   return (
     <div className={`min-h-screen transition-colors duration-300 ${isDark ? 'bg-[#020617] text-white' : 'bg-gray-50 text-gray-900'}`}>
@@ -93,10 +101,43 @@ function Home() {
             <StoryBar userStories={userStories} loading={storiesLoading} />
           </section>
 
-          {filterTag && !isLoading && (
+          <div className={`flex gap-2 p-1.5 rounded-2xl border ${isDark ? 'bg-[#0f172a] border-slate-800' : 'bg-white border-gray-200'}`}>
+            <button
+              onClick={() => {
+                setFilterTag(null);
+                setFeedMode('latest');
+              }}
+              className={`flex-1 py-2 px-4 rounded-xl text-sm font-semibold transition-all ${
+                !filterTag && feedMode === 'latest'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : isDark
+                  ? 'text-slate-300 hover:bg-slate-800'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              Mới nhất
+            </button>
+            <button
+              onClick={() => {
+                setFilterTag(null);
+                setFeedMode('recommended');
+              }}
+              className={`flex-1 py-2 px-4 rounded-xl text-sm font-semibold transition-all ${
+                !filterTag && feedMode === 'recommended'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : isDark
+                  ? 'text-slate-300 hover:bg-slate-800'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              Gợi ý cho bạn
+            </button>
+          </div>
+
+          {filterTag && (
             <div className={`p-4 border rounded-2xl flex justify-between items-center backdrop-blur-sm
               ${isDark ? 'bg-blue-500/10 border-blue-500/20 text-blue-400' : 'bg-blue-50 border-blue-200 text-blue-600'}`}>
-              <span className="text-sm font-medium">Kết quả cho: <strong>#{filterTag}</strong></span>
+              <span className="text-sm font-medium">Kết quả theo hashtag: <strong>#{filterTag}</strong></span>
               <button onClick={() => setFilterTag(null)} className="text-xs font-bold hover:underline">XEM TẤT CẢ</button>
             </div>
           )}
@@ -109,7 +150,7 @@ function Home() {
             ) : (
               <>
                 {filteredPosts.map((post) => (
-                  <PostCard key={post.id} post={post} onTagClick={setFilterTag} onDeleted={handlePostDeleted} />
+                  <PostCard key={post.id} post={post} onTagClick={handleSelectTag} onDeleted={handlePostDeleted} />
                 ))}
                 
                 {/* Sentinel element for infinite scroll */}
@@ -147,7 +188,7 @@ function Home() {
         <aside className="hidden lg:block w-[320px] sticky top-6 self-start">
           <div className={`border transition-all duration-300 rounded-[2.5rem] p-6 shadow-xl
             ${isDark ? 'bg-[#0f172a] border-slate-800' : 'bg-white border-gray-100'}`}>
-            <TrendingSidebar setFilterTag={setFilterTag} />
+            <TrendingSidebar setFilterTag={handleSelectTag} />
           </div>
           <div className={`mt-6 px-4 text-[10px] uppercase tracking-[0.2em] font-bold ${isDark ? 'text-slate-600' : 'text-gray-400'}`}>
             © 2026 InteractHub - SGU Project
