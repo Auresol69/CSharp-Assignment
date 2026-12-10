@@ -6,20 +6,16 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# Production stage - serve with Node (hoac co the dung nginx)
-FROM node:20-alpine
+# Production stage - serve with nginx
+FROM nginx:alpine
 WORKDIR /app
 
-# Upgrade Alpine packages to patch known CVEs
-RUN apk update && apk upgrade --no-cache && apk add --no-cache tar
+# Copy built assets from builder
+COPY --from=builder /app/dist /usr/share/nginx/html
 
-RUN npm install -g vite
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package*.json ./
-RUN npm ci --only=production \
-    && rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# Copy nginx config
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 5173
 
-# Serve static files
-CMD ["vite", "preview", "--host", "0.0.0.0", "--port", "5173"]
+CMD ["nginx", "-g", "daemon off;"]

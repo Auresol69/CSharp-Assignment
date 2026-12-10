@@ -17,11 +17,11 @@ services:
       - interacthub_net
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://api:8080/health && wget -q --spider http://frontend:5173/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/health || exit 1"]
       interval: 10s
-      timeout: 10s
-      retries: 10
-      start_period: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # ============ FRONTEND (React + Vite) ============
   frontend:
@@ -36,7 +36,7 @@ services:
       - interacthub_net
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:5173/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:5173/health || exit 1"]
       interval: 10s
       timeout: 10s
       retries: 10
